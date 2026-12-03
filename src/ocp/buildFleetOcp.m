@@ -1,4 +1,4 @@
-function ocp = buildFleetOcp(p, ref, ipoptExtra, collision)
+function ocp = buildFleetOcp(p, ref, ipoptExtra, collision, freeCentre)
 %BUILDFLEETOCP Problem 4, eqs. (57)-(64): the five spacecraft of the fleet
 %   on a common normalized mesh, coupled only through the shared arrival
 %   time tau and arrival phase phiTau. Each block is the Problem 3 block of
@@ -19,20 +19,29 @@ function ocp = buildFleetOcp(p, ref, ipoptExtra, collision)
 %   dmin; lbg = 0 is Problem 4. No new variables: w is the Problem 4 layout.
 %   ocp.iCol (rows), ocp.colPair (pair index per row), ocp.colTime
 %   (normalized time per row), ocp.pairs (the constrained pairs, k x 2).
-%   Without it the NLP is the
-%   Problem 4 NLP, unchanged.
+%   Without it the NLP is the Problem 4 NLP, unchanged.
+%   freeCentre = true (Problem 6, eqs. (69)-(70)): the offset scalar chi is
+%   appended as the last element of w (bounds [0, 1], ocp.iChi), and every
+%   target position is shifted by chi*delta_5 (centreLine); the Problem 4/5
+%   block layout is unchanged, so [x; chi] extends their solutions.
 import casadi.*
 if nargin < 3 || isempty(ipoptExtra), ipoptExtra = struct(); end
 if nargin < 4, collision = false; end
+if nargin < 5, freeCentre = false; end
 nS = numel(p.fleet.point);
 pk = arrayfun(@(i) spacecraftParams(p, i), 1:nS, 'UniformOutput', false);
 c = ocpFunctions(p, ref, true);
 N = c.N; d = c.d; nx = c.nx; nu = c.nu;
 nB = nx*(N + 1) + nx*N*d + nu*N;
-nW = 2 + nS*nB;
+nW = 2 + nS*nB + freeCentre;
 w = MX.sym('w', nW);
 tau = p.tf*w(1);
 phiTau = pi*w(2);
+ocp.iChi = []; ocp.delta5 = [];
+if freeCentre
+    ocp.iChi = nW; ocp.delta5 = centreLine(p);
+    offset = w(nW)*ocp.delta5;           % chi*delta_5, constant in O*
+end
 
 g = cell(nS, 1); lbg = cell(nS, 1); ubg = cell(nS, 1);
 J = 0; nG = 0; iTerm = [];
@@ -46,6 +55,7 @@ for i = 1:nS
     v.ix.XC = v.ix.X(end) + (1:nx*N*d);
     v.ix.U  = v.ix.XC(end) + (1:nu*N);
     par = [initialRelativeState(pk{i})./c.S; pk{i}.rfp];
+    if freeCentre, par = [par; offset]; end   %#ok<AGROW> (rebuilt per spacecraft)
     blk = ocpBlock(ci, pk{i}, tau, phiTau, w(v.ix.X), w(v.ix.XC), w(v.ix.U), par);
     v.iSun = nG + blk.iSun; v.iTerm = nG + blk.iTerm;
     v.iG = nG + (1:numel(blk.g))';
@@ -89,6 +99,7 @@ end
 % (63) with the numerical lower bound, (64)
 lbx(1) = p.tauMin/p.tf; ubx(1) = 1;
 lbx(2) = -1; ubx(2) = 1;
+if freeCentre, lbx(nW) = 0; ubx(nW) = 1; end      % (80)
 
 opts = struct('expand', true, 'print_time', false, 'ipopt', p.ocp.ipopt);
 opts.ipopt.max_wall_time = p.ocp.p4MaxWallTime;

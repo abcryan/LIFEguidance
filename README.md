@@ -38,6 +38,7 @@ Side studies in `studies/`, after `fleetSweep` and `main` (their videos via
 run studies/phaseSweep         % Problem 3 phase sweep and reduction check (~5 min)
 run studies/problem3Combiner   % Problem 3 for the combiner alone, vs collector 1 (~9 min)
 run studies/problem4Targets    % Problem 4 for target directions A and B (~45 min each) and an overview figure
+run studies/problem6Sweep      % Problem 6 without collisions: (phi, chi) map and relaxed optimum (~40 min, before main's Problem 6)
 run tests/tauFixedComparison   % benchmark: Problem 3 with tau free vs fixed to tf (~12 min)
 ```
 
@@ -126,6 +127,13 @@ initial guess (Sec. 5.2) and there is no warm start, so the solutions compare
 - **Parallel** (`p.collision.nWorkers = 3`): every worker compiles its own NLP (~4 GB each, so 3 workers on 24 GB) and the starts and sweep chains run side by side; `nWorkers = 0` runs everything serially in the client (one build). Same solves either way.
 - **Sensitivity** dJ5/dd_min = −J_scale Σ λ_k ∂lbg_k/∂d_min from the collision multipliers (envelope theorem), checked against the central differences (within 10%, as in Problem 4).
 - **Verification** (§5.2, steps i–iv): (i) the formations satisfy d_min; (ii) every sampled separation ≥ d_min + 0.5 m, and every collision row with a multiplier above 1e-4 of the largest lies within 1 mm of the bound (the remaining rows carry only IPOPT's barrier residue, ≥ 4 orders smaller, measured); (iii) every local minimum of every d_ij(t) on the forward-propagated trajectories, located exactly (`separationMinima`: sign changes of d/dt d² on the output grid, the control interval integrated again with `ode89`, root of 2Δr·Δv on `deval`), smallest ≥ 20 m; (iv) J4\* ≤ J5\*, J5(d_min) non-decreasing, J5(4 m) = J4\* (tolerance 1e-4 J4\* = 0.14 N s, the re-solve scatter of Problem 4), and the solve at 4 m from the Problem 4 optimum = J4\*. Every spacecraft is validated with the unchanged gates (`validateFleet`).
+
+## Problem 6: Problem 5 + free formation centre
+
+- **Offset** (eqs. (69)-(70)): the target formation is centred at χ δ5 in O*, χ ∈ [0, 1], δ5 = r*_5(0) − r_fp5 = [102.6, 0, −1241.9] m (`centreLine`): χ = 0 is Problem 5, χ = 1 leaves the combiner in place. Only the target positions move; attitude, rate and velocity are those of (39). Implemented as `p.centreOffset` (O*, default absent) in `targetState` and `toFormation` (target-relative quantities about the shifted centre), and as a 19th NLP parameter in `ocpBlock`/`buildOcp(..., true, true)`. The dynamics and the absolute-model check stay attached to the reference (`pointingParams` drops the offset). With offset 0 every NLP is unchanged (tested).
+- **NLP** (`buildFleetOcp(p, ref, ipoptExtra, collision, true)`): χ appended as the last element of w with bounds [0, 1], so the Problem 4/5 layout is kept and [x5; χ] extends the Problem 5 solution. dJ/dχ follows from χ's bound multiplier when χ is fixed (envelope theorem).
+- **Stage A, without collisions** (`run studies/problem6Sweep`): for fixed (τ, φτ, χ), Problem 4 + χ separates into five single-spacecraft subproblems, so the whole (φτ, χ) plane is swept on the pool (16 + 1 phases × χ ∈ {0, 0.025, 0.05, 0.1, 0.25, 0.5, 1}, each spacecraft a continuation over χ from its Problem 4 sweep solution; `runCentreSweep`, `centreChainWorker`), then the joint NLP (no collision rows, φτ, τ, χ free) from the 3 best grid points and validation: the relaxed optimum J6′ (a lower bound on J6* if global) and `p6_phase_chi_map.png`.
+- **Stage B, Problem 6 with collisions** (`main`, `runProblem6`/`solveProblem6`): the fleet NLP with the collision rows of Problem 5 and χ, one build. CHOICE (user): φτ fixed at Problem 5's optimum; τ, χ free. (1) χ fixed at 0 from the Problem 5 optimum: reproduces J5* and gives dJ5*/dχ at χ = 0; (2) starts with χ free from the Problem 5 optimum at χ = 0 and χ = 0.036 (straight-line estimate), and at Stage A's χ′ if outside [0, 0.1]; (3) sweep J6(χ) at the fixed phase over the same χ grid, each continued from its neighbour; (4) a final solve with φτ freed (the document's form); (5) validation against the shifted targets and the collision verification of Problem 5.
 
 ## Virtual formations and initial condition
 

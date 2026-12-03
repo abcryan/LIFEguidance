@@ -10,4 +10,7 @@ pP.target.phase0 = 0;
 pP.ws = 0;
 pP.phi0 = 0;
 pP.rfp = zeros(3, 1);
+if isfield(pP, 'centreOffset')         % Problem 6: the state stays attached to the reference
+    pP = rmfield(pP, 'centreOffset');
+end
 end

@@ -10,5 +10,10 @@ if ~isequal(physicsKey(pk), ocp.physKey)
     error('LIFE:physicsMismatch', ['Spacecraft %d has other physical parameters than ' ...
           'the compiled OCP; build one with buildOcp(pk, ...).'], pk.sc);
 end
+nPar = numel(ocp.par);
 ocp.par = [initialRelativeState(pk)./ocp.S; pk.rfp];
+if nPar == numel(ocp.par) + 3           % OCP with the centre offset (Problem 6)
+    off = zeros(3, 1); if isfield(pk, 'centreOffset'), off = pk.centreOffset(:); end
+    ocp.par = [ocp.par; off];
+end
 end

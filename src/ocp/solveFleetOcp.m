@@ -43,5 +43,13 @@ info.tauAtUpper = abs(info.tau - p.tf) < 1e-6*p.tf;
 info.phiAtBound = abs(abs(info.phiTau) - pi) < 1e-6;
 Uall = cell2mat(cellfun(@(s) s.U(:), sols, 'UniformOutput', false)');
 info.boundViolation = max([0; -Uall; Uall - 1])*p.Tmax;
+% Problem 6: the centre offset chi and dJ/dchi from its bound multiplier
+% (meaningful when chi is fixed or at a bound; envelope theorem)
+info.chi = 0; info.dJdchi = NaN;
+if isfield(fo, 'iChi') && ~isempty(fo.iChi)
+    info.chi = x(fo.iChi);
+    info.dJdchi = -p.ocp.Jscale*lamX(fo.iChi);
+    for i = 1:fo.nS, sols{i}.centreOffset = info.chi*fo.delta5; end
+end
 info.x = x; info.lamX = lamX; info.lamG = lamG;
 end

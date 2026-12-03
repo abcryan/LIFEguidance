@@ -15,14 +15,20 @@ tau = R{1}.sol.tau;
 uMax = max(cellfun(@(r) max(r.sol.U(:)), R));
 lo = 180 - rad2deg(p.sun.thetaMax); hi = 180 - rad2deg(p.sun.thetaMin);
 
-% Paths in SER-parallel axes and in the target formation frame
+% Paths in SER-parallel axes centred on the reference, and in the target
+% formation frame. Problem 6: the target formation is centred at the offset
+% chi*delta_5 (constant in O*); offB is that offset in SER-parallel axes.
+off = zeros(3, 1); if isfield(R{1}.p, 'centreOffset'), off = R{1}.p.centreOffset(:); end
+hasOff = any(off ~= 0);
+offB = @(Rbf, t) Rbf*rot3(R{1}.p.target.phase0 + R{1}.p.target.rate*t)'*off;
 dB = cell(1, nS); tgtB = cell(1, nS); rF = cell(1, nS);
 for i = 1:nS
     r = R{i}; n = numel(r.prop.t);
     dB{i} = zeros(3, n); tgtB{i} = zeros(3, n);
     for k = 1:n
-        dB{i}(:,k) = r.Rbf(:,:,k)*(r.prop.x(8:10,k) + r.p.rfp);
-        tgtB{i}(:,k) = r.Rbf(:,:,k)*r.p.rfp;
+        ob = offB(r.Rbf(:,:,k), r.prop.t(k));
+        dB{i}(:,k) = r.Rbf(:,:,k)*(r.prop.x(8:10,k) + r.p.rfp) + ob;
+        tgtB{i}(:,k) = r.Rbf(:,:,k)*r.p.rfp + ob;
     end
     rF{i} = r.prop.x(8:10,:) + r.p.rfp;
 end
@@ -30,6 +36,7 @@ end
 fig = newFigure('videoFleet', [50 50 1280 720]); fig.Resize = 'off';
 pn = 4; if isfield(F, 'problem'), pn = F.problem; end
 extra = ''; if pn == 5, extra = sprintf(', collision avoidance d_{min} = %.0f m', p.collision.dmin); end
+if pn == 6, extra = sprintf(', centre offset %.1f m', norm(off)); end
 annotation(fig, 'textbox', [0.01 0.935 0.98 0.06], 'String', sprintf(['Problem %d: five spacecraft, ' ...
     'shared arrival time \\tau^* = %.0f s and phase \\phi_\\tau^* = %.2f\\circ, J_%d^* = %.2f N s%s'], ...
     pn, tau, rad2deg(R{1}.sol.phiTau), pn, sum(cellfun(@(r) r.J, R)), extra), ...
@@ -44,6 +51,12 @@ hf = drawFormation(ax, [pk.viz.collectors, pk.viz.combiner]);
 h0 = drawFormation(ax, initialFormationPoints(pk), [0.55 0.55 0.55]);
 setFormationPose(h0, R{1}.Rbf(:,:,1));
 plot3(ax, 0, 0, 0, 'k+', 'MarkerSize', 10, 'LineWidth', 2);
+if hasOff                                % Problem 6: chi = 0 pyramid and the line of centres
+    hz = drawFormation(ax, [pk.viz.collectors, pk.viz.combiner], [0.85 0.65 0.65]);
+    d5 = F.delta5(:);
+    hLine = plot3(ax, nan, nan, nan, '-', 'Color', [0.2 0.6 0.2], 'LineWidth', 2.5);
+    hCen = plot3(ax, nan, nan, nan, 'o', 'MarkerSize', 8, 'MarkerFaceColor', [0.2 0.6 0.2], 'Color', 'k');
+end
 trail = gobjects(1, nS); tgt = gobjects(1, nS); sc = cell(1, nS); lbl = gobjects(1, nS);
 for i = 1:nS
     c = s.sc(i,:);
@@ -61,9 +74,14 @@ camlight(ax, 'headlight'); lighting(ax, 'gouraud');
 xlabel(ax, 'x_b (m)'); ylabel(ax, 'y_b (m)'); zlabel(ax, 'z_b (m)'); set(ax, 'FontSize', 8);
 title(ax, sprintf(['SER-parallel axes, origin at the formation centre; spacecraft drawn x%d, ' ...
     'plume %g m at T_{max}; stars: target points'], mag, plumeLen*mag), 'FontSize', 9, 'FontWeight', 'normal');
-legend(ax, [hf.dots, h0.dots, trail], [{'target formation', 'initial formation (t = 0)'}, ...
-    arrayfun(@(i) sprintf('%d %s', i, p.fleet.name(i)), 1:nS, 'UniformOutput', false)], ...
-    'Location', 'southoutside', 'NumColumns', 4, 'FontSize', 7, 'AutoUpdate', 'off');
+lh = [hf.dots, h0.dots, trail];
+ln = [{'target formation', 'initial formation (t = 0)'}, ...
+      arrayfun(@(i) sprintf('%d %s', i, p.fleet.name(i)), 1:nS, 'UniformOutput', false)];
+if hasOff
+    lh = [lh, hz.dots, hLine];
+    ln = [ln, {'target formation at \chi = 0', 'admissible centres (\chi \in [0, 1])'}];
+end
+legend(ax, lh, ln, 'Location', 'southoutside', 'NumColumns', 4, 'FontSize', 7, 'AutoUpdate', 'off');
 
 % Formation-frame view
 axF = axes(fig, 'Position', [0.62 0.56 0.36 0.33]); hold(axF, 'on');
@@ -127,13 +145,13 @@ for f = 1:numel(sched.t)
         T = thrustInWindow(r, min(sched.t(max(f - 1, 1)), ti), ti);
         C(i,:) = T'/p.Tmax;
         fr = frames(ti, r.p);
-        pos = fr.Rbf*(xs(8:10) + r.p.rfp);
+        pos = fr.Rbf*(xs(8:10) + r.p.rfp) + offB(fr.Rbf, ti);
         setSpacecraftPose(sc{i}, fr.Rbf*quatToDcm(xs(1:4)), pos, T, plumeLen);
         lbl(i).Position = pos' + [0 0 0.07*(lim(6) - lim(5))];
         upto = r.prop.t <= ti;
         set(trail(i), 'XData', [dB{i}(1,upto) pos(1)], 'YData', [dB{i}(2,upto) pos(2)], ...
             'ZData', [dB{i}(3,upto) pos(3)]);
-        tp = fr.Rbf*r.p.rfp;
+        tp = fr.Rbf*r.p.rfp + offB(fr.Rbf, ti);
         set(tgt(i), 'XData', tp(1), 'YData', tp(2), 'ZData', tp(3));
         pf = xs(8:10) + r.p.rfp; z = quatToDcm(xs(1:4))*[0; 0; Lz];
         set(trF(i), 'XData', [rF{i}(1,upto) pf(1)], 'YData', [rF{i}(2,upto) pf(2)], ...
@@ -142,7 +160,15 @@ for f = 1:numel(sched.t)
         set(zF(i), 'XData', pf(1) + [0 z(1)], 'YData', pf(2) + [0 z(2)], 'ZData', pf(3) + [0 z(3)]);
         Jt = Jt + interp1(r.sol.tNode, r.cumImpulse, ti);
     end
-    setFormationPose(hf, frames(t, pk).Rbf);
+    Rt = frames(t, pk).Rbf;
+    setFormationPose(hf, Rt, offB(Rt, t));
+    if hasOff
+        setFormationPose(hz, Rt);
+        e = Rt*rot3(pk.target.phase0 + pk.target.rate*t)'*d5;   % chi = 1 end of the line
+        o = offB(Rt, t);
+        set(hLine, 'XData', [0 e(1)], 'YData', [0 e(2)], 'ZData', [0 e(3)]);
+        set(hCen, 'XData', o(1), 'YData', o(2), 'ZData', o(3));
+    end
     img.CData = C;
     [cur.Value] = deal(t);
     tr = round(t, 1);

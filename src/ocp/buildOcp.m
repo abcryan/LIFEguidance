@@ -1,4 +1,4 @@
-function ocp = buildOcp(p, ref, problem, parametric)
+function ocp = buildOcp(p, ref, problem, parametric, offsetParam)
 %BUILDOCP Minimum-impulse transfer by Radau collocation on p.ocp.N uniform
 %   intervals of the normalized time s = t/tau. problem = 1 (default):
 %   Problem 1, eqs. (40)-(45); problem = 2: Problem 2, which adds the
@@ -19,10 +19,14 @@ function ocp = buildOcp(p, ref, problem, parametric)
 %   nonconvex problem is sensitive to it: the parametric form reaches
 %   other nearby local optima of Problems 1 and 3 (measured: J1 168.80
 %   instead of 166.37 N s), so Problems 1-3 keep the constant form.
+%   offsetParam = true (parametric only): the formation-centre offset of
+%   Problem 6 is a further parameter, ocp.par = [x_i,0./S; r_fp; offset]
+%   (p.centreOffset, default 0); without it the NLP is unchanged.
 %   The rows are built by ocpBlock, which Problem 4 (buildFleetOcp) shares.
 import casadi.*
 if nargin < 3, problem = 1; end
 if nargin < 4, parametric = false; end
+if nargin < 5, offsetParam = false; end
 c = ocpFunctions(p, ref, problem >= 2);
 N = c.N; d = c.d; nx = c.nx; nu = c.nu;
 
@@ -30,7 +34,11 @@ N = c.N; d = c.d; nx = c.nx; nu = c.nu;
 nW = 1 + nx*(N + 1) + nx*N*d + nu*N + (problem >= 3);
 w = MX.sym('w', nW);
 parVal = [initialRelativeState(p)./c.S; p.rfp];
-if parametric, par = MX.sym('par', nx + 3); else, par = parVal; end
+if offsetParam
+    off = zeros(3, 1); if isfield(p, 'centreOffset'), off = p.centreOffset(:); end
+    parVal = [parVal; off];
+end
+if parametric, par = MX.sym('par', numel(parVal)); else, par = parVal; end
 ix.tau = 1;
 ix.X   = 1 + (1:nx*(N + 1));
 ix.XC  = ix.X(end) + (1:nx*N*d);

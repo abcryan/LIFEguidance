@@ -12,8 +12,11 @@ function sun = sunAngle(res, ref, p)
 t = res.prop.t; x = res.prop.x; n = numel(t);
 rbf = res.prop.ref(1:3,:);
 rbi = zeros(3, n); az = zeros(1, n);
+off = zeros(3, 1);                      % Problem 6: formation centre offset in O*
+if isfield(p, 'centreOffset'), off = p.centreOffset(:); end
 for k = 1:n
-    rbi(:,k) = rbf(:,k) + res.Rbf(:,:,k)*(x(8:10,k) + p.rfp);
+    phi = p.target.phase0 + p.target.rate*t(k);
+    rbi(:,k) = rbf(:,k) + res.Rbf(:,:,k)*(x(8:10,k) + p.rfp + rot3(phi)'*off);
     a = rbi(:,k) - p.rbs; a = a/norm(a);                 % anti-Sun direction
     u1 = [0; 0; 1] - a(3)*a; u1 = u1/norm(u1);           % ecliptic north
     nb = res.Rbf(:,:,k)*quatToDcm(x(1:4,k))*p.sun.n;

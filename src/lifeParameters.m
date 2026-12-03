@@ -166,6 +166,11 @@ p.collision = struct('dmin', 20, 'margin', 0.5, 'sweep', [4 5 10 15 25 30], ...
 % imposes (67) only on the pairs that come closer than dmin + margin in the
 % Problem 4 solution, (1,3) and (2,4); the other eight (>= 128 m apart)
 % are verified exactly on the propagated trajectories. "all": all ten.
+% Problem 6 (Secs. 4.7, 5.2): free formation centre chi in [0, 1] along
+% delta_5 (centreLine). chis: the offsets of the sweeps (Stage A without
+% collisions over all phases, Stage B with collisions at the fixed phase
+% of Problem 5), chiStart: the straight-line estimate of Sec. 5.1.
+p.centre = struct('chis', [0 0.025 0.05 0.1 0.25 0.5 1], 'chiStart', 0.036);
 % CHOICE: wall-time cap per Problem 5 joint solve [s] (infeasible starts
 % go through IPOPT's restoration phase; capped starts count as failed)
 p.ocp.p5MaxWallTime = 1800;

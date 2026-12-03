@@ -4,7 +4,9 @@ classdef FleetOcpTest < matlab.unittest.TestCase
     %   swapped with setSpacecraft) coupled only through tau and phiTau.
     %   Problem 5: the collision rows (67) are the squared pairwise
     %   separations, the Problem 4 rows are unchanged, and the
-    %   closest-approach search of the verification is exact.
+    %   closest-approach search of the verification is exact. Problem 6:
+    %   the centre offset chi*delta_5 shifts only the terminal positions,
+    %   and an offset of 0 leaves the NLPs unchanged.
     %   Coarse mesh (N = 10) for speed; no solve.
 
     properties
@@ -136,6 +138,55 @@ classdef FleetOcpTest < matlab.unittest.TestCase
                 kk = find(ismember(fc.pairs, fs.pairs(k,:), 'rows'));
                 tc.verifyEqual(g(fs.iCol(fs.colPair == k)), gAll(fc.iCol(fc.colPair == kk)), 'RelTol', 1e-14);
             end
+        end
+
+        function freeCentreShiftsOnlyTerminalPositions(tc)
+            % chi appended to w; rows equal Problem 4's except the terminal
+            % positions, which move by -chi*delta_5 (scaled)
+            import casadi.*
+            fo = tc.fleet;
+            f6 = buildFleetOcp(tc.p, tc.ref, [], false, true);
+            tc.verifyEqual(f6.nW, fo.nW + 1); tc.verifyEqual(f6.iChi, f6.nW);
+            tc.verifyEqual([f6.lbx(end) f6.ubx(end)], [0 1]);
+            tc.verifyEqual(f6.delta5, [102.606; 0; -1241.908], 'AbsTol', 1e-3);
+            w = 0.5*randn(fo.nW, 1); chi = 0.3;
+            g6 = Function('g6', {f6.nlp.x}, {f6.nlp.g}); g4 = Function('g4', {fo.nlp.x}, {fo.nlp.g});
+            d = full(g6([w; chi])) - full(g4(w));
+            iPos = cell2mat(arrayfun(@(i) fo.view(i).iTerm(7:9), 1:fo.nS, 'UniformOutput', false));
+            expect = zeros(fo.nG, 1);
+            expect(iPos) = repmat(-chi*f6.delta5./fo.S(8:10), fo.nS, 1);
+            tc.verifyEqual(d, expect, 'AbsTol', 1e-12);
+            % chi = 0: identical to Problem 4
+            tc.verifyEqual(full(g6([w; 0])), full(g4(w)), 'AbsTol', 1e-14);
+        end
+
+        function offsetParameterZeroIsProblem3(tc)
+            % single parametric OCP with the offset parameter at 0 = Problem 3
+            import casadi.*
+            so = tc.single; s6 = buildOcp(tc.p, tc.ref, 3, true, true);
+            pk = spacecraftParams(tc.p, 2);
+            o = setSpacecraft(so, pk); o6 = setSpacecraft(s6, pk);
+            tc.verifyEqual(o6.par, [o.par; 0; 0; 0]);
+            pk.centreOffset = [1; -2; 3];
+            o6 = setSpacecraft(s6, pk);
+            tc.verifyEqual(o6.par(end-2:end), [1; -2; 3]);
+            w = 0.3*randn(so.nW, 1);
+            gS = Function('gS', {so.nlp.x, so.nlp.p}, {so.nlp.g});
+            g6 = Function('g6', {s6.nlp.x, s6.nlp.p}, {s6.nlp.g});
+            tc.verifyEqual(full(g6(w, [o.par; 0; 0; 0])), full(gS(w, o.par)), 'AbsTol', 1e-14);
+        end
+
+        function offsetTargetIsFormationRest(tc)
+            % at the shifted target state the formation-frame relative
+            % state is zero (position and velocity)
+            pk = spacecraftParams(tc.p, 3);
+            pk.centreOffset = [5; -40; 12];
+            phi = deg2rad(-7.7); pk.target.phase0 = phi;
+            xt = targetState(phi, pk);
+            tc.verifyEqual(xt(8:10), rot3(phi)*pk.rfp + pk.centreOffset, 'AbsTol', 1e-12);
+            xf = toFormation(0, xt, pk);
+            tc.verifyEqual(xf(8:13), zeros(6, 1), 'AbsTol', 1e-12);
+            tc.verifyEqual(xf(5:7), zeros(3, 1), 'AbsTol', 1e-15);
         end
 
         function closestApproachStraightLines(tc)

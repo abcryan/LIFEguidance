@@ -15,6 +15,8 @@ video.perProblem = false;              % also the SER and formation videos per p
 video.compare    = true;               % Problems 1-3: video_comparison.mp4
 video.fleet      = true;               % Problem 4: problem4/video_fleet.mp4
 video.p5         = true;               % Problem 5: problem5/video_fleet.mp4, video_collision.mp4
+video.p5pairs    = [1 3; 2 4];         % Problem 5: problem5/video_pair<ij>.mp4 per pair (rows), [] for none
+video.p6         = true;               % Problem 6: problem6/video_fleet.mp4 (offset formation)
 video.combiner   = false;              % studies/problem3Combiner: SER and formation videos
 video.targets    = false;              % studies/problem4Targets: video_fleet.mp4 per target
 
@@ -71,6 +73,26 @@ if video.p5 && isfile(f5) && isfile(f4)
     videoCollision(d.fleet, d4, p, sk, fullfile(out5, 'video_collision.mp4'));
     videoFleet(d.fleet, p, sk, fullfile(out5, 'video_fleet.mp4'));
     fprintf('Videos written to %s\n', out5);
+end
+if ~isempty(video.p5pairs) && isfile(f5) && isfile(f4)
+    d = load(f5, 'fleet'); d4 = load(f4, 'fleet');
+    for i = 1:numel(d.fleet.res), d.fleet.res{i}.p.viz = pNow.viz; d4.fleet.res{i}.p.viz = pNow.viz; end
+    for k = 1:size(video.p5pairs, 1)
+        pr = video.p5pairs(k, :);
+        videoPair(d.fleet, d4.fleet, p, pr, fullfile(fileparts(f5), sprintf('video_pair%d%d.mp4', pr)), ...
+                  'fps', video.fps, 'height', video.height, 'quality', video.quality);
+    end
+    fprintf('Pair videos written to %s\n', fileparts(f5));
+end
+
+f6 = fullfile(resultsDir, 'problem6', 'solution.mat');
+if video.p6 && isfile(f6)
+    d = load(f6, 'fleet');
+    for i = 1:numel(d.fleet.res), d.fleet.res{i}.p.viz = pNow.viz; end
+    sk = videoSchedule(d.fleet.res{1}, 'fps', video.fps, 'duration', video.duration);
+    sk.height = video.height; sk.quality = video.quality;
+    videoFleet(d.fleet, p, sk, fullfile(fileparts(f6), 'video_fleet.mp4'));
+    fprintf('Video written to %s\n', fileparts(f6));
 end
 
 % Studies (studies/): combiner alone in Problem 3, Problem 4 for other targets
