@@ -56,37 +56,7 @@ function sn = collisionSensitivity(in, fo, dk, mg, p)
 lam = in.lamG(fo.iCol);
 dlbg = 2*(dk + mg)/fo.colScale^2;
 sn.dJddmin = p.ocp.Jscale*sum(-lam)*dlbg;
-act = abs(lam) > activeThreshold(lam);
+act = abs(lam) > collisionActiveThreshold(lam);
 sn.activePairs = unique(fo.colPair(act))';
 sn.lamMax = max(abs(lam));
-end
-
-function cs = collocationSeparations(sols, fo, in, dk, mg)
-% Separations of every pair at the collocation points (SI); the active
-% rows (multiplier above threshold) and the largest distance of an active
-% row from the imposed bound (complementarity).
-nP = size(fo.pairs, 1); nC = fo.N*fo.d;
-D = zeros(nP, nC);
-for k = 1:nP
-    D(k, :) = vecnorm(sols{fo.pairs(k,1)}.XC(8:10, :) - sols{fo.pairs(k,2)}.XC(8:10, :));
-end
-cs.minPerPair = min(D, [], 2)';
-cs.D = D;
-cs.t = sols{1}.tColl;
-lam = reshape(in.lamG(fo.iCol), nC, nP)';
-cs.bound = dk + mg;
-cs.active = abs(lam) > activeThreshold(lam);
-cs.lam = lam;
-cs.slackAtActive = max([0; abs(D(cs.active) - cs.bound)]);   % [m]
-end
-
-function thr = activeThreshold(lam)
-% CHOICE: a collision row is active if its multiplier exceeds 1e-4 of the
-% largest. Measured (N = 10 check): the rows at the bound carry 3e-2-1e-1,
-% all others <= 3e-6 at >= 3 mm from it (IPOPT's barrier residue, lambda
-% times slack ~ const), four orders of magnitude apart. At N = 400 the
-% multipliers fall off smoothly at the ends of an active arc instead.
-% Absolute floor 1e-6: when no row is active (e.g. dmin below the Problem 4
-% separation), every multiplier is barrier residue and none counts.
-thr = max(1e-4*max(abs(lam(:))), 1e-6);
 end
