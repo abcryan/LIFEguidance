@@ -8,7 +8,8 @@ q  = z(1:4);  w  = z(5:7);
 yi = z(8:10); vi = z(11:13);
 yf = z(14:16); vf = z(17:19);
 Rci = quatToDcm(q);
-Rcb = rot1(p.obliquity)*rot3(p.Om*t);
+ep = 0; if isfield(p, 'epoch'), ep = p.epoch; end   % shiftEpoch
+Rcb = rot1(p.obliquity)*rot3(p.Om*(t + ep));
 
 qDot = 0.5*quatMul(q, [0; w]);          % Rdot^c_i = R^c_i [w^i_ci]x
 wDot = p.Jinv*(p.Btau*T - cross(w, p.J*w));
